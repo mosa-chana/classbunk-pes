@@ -2,6 +2,8 @@ package com.classbunk.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.graphics.Typeface
 import android.graphics.Color
@@ -9,6 +11,9 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.ceil
@@ -32,6 +37,8 @@ class MainActivity : Activity() {
     private val red = Color.rgb(194, 70, 70)
     private val amber = Color.rgb(174, 111, 20)
     private val subjects = mutableListOf<Subject>()
+
+    private val screenshotRequestCode = 4102
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -146,6 +153,15 @@ class MainActivity : Activity() {
         summary.addView(stats)
         page.addView(summary)
 
+        val importButton = Button(this).apply {
+            text = "Analyse attendance screenshot"
+            setOnClickListener { chooseAttendanceScreenshot() }
+        }
+        page.addView(importButton, matchWrap(dp(8)))
+        page.addView(text("Upload a screenshot of the attendance table. Check the extracted numbers before saving.", 12f, muted).apply {
+            setPadding(dp(2), 0, dp(2), dp(8))
+        })
+
         page.addView(text("SUBJECT TRACKER", 13f, muted, true).apply {
             setPadding(0, dp(15), 0, dp(9))
         })
@@ -182,6 +198,96 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         })
         setContentView(scroll)
+    }
+
+
+    private fun chooseAttendanceScreenshot() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        startActivityForResult(Intent.createChooser(intent, "Select attendance screenshot"), screenshotRequestCode)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for compatibility with the minimum SDK")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != screenshotRequestCode || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        readAttendanceScreenshot(uri)
+    }
+
+    private fun readAttendanceScreenshot(uri: Uri) {
+        val image = try {
+            InputImage.fromFilePath(this, uri)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not open that image. Please try another screenshot.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        recognizer.process(image)
+            .addOnSuccessListener { result ->
+                val extracted = parseAttendanceText(result.text)
+                recognizer.close()
+                if (extracted.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("No attendance rows detected")
+                        .setMessage("I couldn't confidently find subject codes and attended/total values. Use a clear screenshot showing the full attendance table.\n\nText detected:\n${result.text.take(1800)}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    confirmAttendanceImport(extracted)
+                }
+            }
+            .addOnFailureListener {
+                recognizer.close()
+                Toast.makeText(this, "Screenshot analysis failed. Please try again.", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private fun parseAttendanceText(raw: String): List<Pair<Subject, Pair<Int, Int>>> {
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val found = linkedMapOf<String, Pair<Int, Int>>()
+        val codeRegex = Regex("UM26MB[A-Z0-9]+", RegexOption.IGNORE_CASE)
+        val ratioRegex = Regex("(\\d{1,3})\\s*/\\s*(\\d{1,3})")
+        var currentCode: String? = null
+        for (line in lines) {
+            val code = codeRegex.find(line)?.value?.uppercase()
+            if (code != null) currentCode = code
+            val ratio = ratioRegex.find(line)
+            if (currentCode != null && ratio != null) {
+                val attended = ratio.groupValues[1].toIntOrNull()
+                val held = ratio.groupValues[2].toIntOrNull()
+                if (attended != null && held != null && attended <= held && held <= 500) {
+                    found[currentCode!!] = attended to held
+                    currentCode = null
+                }
+            }
+        }
+        return subjects.mapNotNull { subject ->
+            val value = found[subject.code.uppercase()]
+            if (value == null) null else subject to value
+        }
+    }
+
+    private fun confirmAttendanceImport(rows: List<Pair<Subject, Pair<Int, Int>>>) {
+        val message = rows.joinToString("\\n") { (subject, counts) ->
+            "${subject.name}: ${counts.first}/${counts.second}"
+        } + "\\n\\nThese values will replace the saved attended/held counts for the matched subjects."
+        AlertDialog.Builder(this)
+            .setTitle("Review screenshot results (${rows.size} subjects)")
+            .setMessage(message)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save results") { _, _ ->
+                rows.forEach { (subject, counts) ->
+                    subject.attended = counts.first
+                    subject.held = counts.second
+                }
+                saveData()
+                render()
+                Toast.makeText(this, "Attendance updated from screenshot", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }
 
     private fun statBox(label: String, value: String): LinearLayout {
