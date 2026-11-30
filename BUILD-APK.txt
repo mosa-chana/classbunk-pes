@@ -1,0 +1,30 @@
+CLASSBUNK ANDROID APP
+=====================
+
+This is an Android Studio project for an offline MBA attendance tracker.
+
+BUILD A FREE APK WITHOUT INSTALLING ANDROID STUDIO (GitHub Actions)
+1. Create/sign in to a free GitHub account: https://github.com
+2. Create a new PUBLIC repository named classbunk.
+3. Extract this ZIP on your computer.
+4. Upload the CONTENTS of the ClassBunkAndroid folder to the repository (including the hidden .github folder).
+5. Open the repository's Actions tab. The workflow named "Build ClassBunk APK" should start automatically after you push to main. If not, select it and click Run workflow.
+6. When the workflow finishes, open the run and download the artifact named "ClassBunk-debug-APK".
+7. Extract the artifact. Install app-debug.apk on your Android phone. You may need to allow installation from that browser/file manager.
+
+ALTERNATIVE: ANDROID STUDIO
+1. Install Android Studio: https://developer.android.com/studio
+2. Open the extracted ClassBunkAndroid folder.
+3. Allow Gradle sync and install the requested Android SDK platform.
+4. Select Build > Build Bundle(s) / APK(s) > Build APK(s).
+
+APP DETAILS
+- Package: com.classbunk.app
+- Minimum Android: Android 6.0 (API 23)
+- Starts with attendance values from the portal screenshot.
+- Data is saved locally on the phone.
+- No account, server, subscription, or app internet permission is needed.
+- 75% calculations use the 12-week timetable counts supplied in the conversation.
+
+IMPORTANT
+This ZIP is the Android project, not a compiled APK. This environment does not have the Android SDK/Gradle installed, so it cannot compile and verify the APK here. The included GitHub Actions workflow can build the APK on GitHub's hosted runner. Public repositories use GitHub Actions free minutes subject to GitHub's current usage limits.
