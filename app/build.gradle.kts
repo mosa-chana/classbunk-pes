@@ -25,4 +25,7 @@ android {
         jvmTarget = "17"
     }
 }
-\n\ndependencies {\n    implementation("com.google.mlkit:text-recognition:16.0.1")\n}\n
+
+dependencies {
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+}
